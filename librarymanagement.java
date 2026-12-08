@@ -22,6 +22,8 @@ public class librarymanagement {
             System.out.println("6. Exit");
             System.out.println("7. Search Book by Title");
             System.out.println("8. View Overdue Books");
+            System.out.println("9. View Fine Details");
+            System.out.println("10. View Available Books");
             System.out.print("Enter your choice: ");
 
             String input = sc.nextLine();
@@ -176,53 +178,76 @@ public class librarymanagement {
 
 
                 
-                 case 5:
-                    System.out.print("Enter Book ID to return: ");
+                 
+            case 5:
+                System.out.print("Enter Book ID to return: ");
 
-                    String returnInput = sc.nextLine();
-                    int returnId;
+                String returnInput = sc.nextLine();
+                int returnId;
 
-                    try {
-                        returnId = Integer.parseInt(returnInput);
-                  } catch (NumberFormatException e) {
-                        System.out.println("Invalid Book ID! Please enter a number.");
-                    break;
-                  }
+                try {
+                    returnId = Integer.parseInt(returnInput);
+                } catch (NumberFormatException e) {
+                System.out.println("Invalid Book ID! Please enter a number.");
+                break;
+                }
 
-                    String returnSql ="UPDATE books SET is_issued = FALSE, return_date = CURDATE() WHERE book_id = ? AND is_issued = TRUE";
+                String returnSql =
+                   "UPDATE books SET " +
+                   "fine_amount = CASE " +
+                  "WHEN due_date < CURDATE() THEN DATEDIFF(CURDATE(), due_date) * 5 " +
+                  "ELSE 0 END, " +
+                  "is_issued = FALSE, " +
+                  "return_date = CURDATE() " +
+                  "WHERE book_id = ? AND is_issued = TRUE";
 
-                    try (
-                        java.sql.Connection con = DBConnection.getConnection();
-                        java.sql.PreparedStatement ps = con.prepareStatement(returnSql)
-                    ) {
-                        ps.setInt(1, returnId);
+                try (
+                    Connection con = DBConnection.getConnection();
+                    PreparedStatement ps = con.prepareStatement(returnSql)
+                ) {
+                    ps.setInt(1, returnId);
 
-                        int rowsUpdated = ps.executeUpdate();
+                    int rowsUpdated = ps.executeUpdate();
 
                     if (rowsUpdated > 0) {
                         System.out.println("Book returned successfully!");
-                  } else {
+
+                        String fineSql = "SELECT fine_amount FROM books WHERE book_id = ?";
+
+                        try (PreparedStatement finePs = con.prepareStatement(fineSql)) {
+                        finePs.setInt(1, returnId);
+
+                        try (ResultSet rs = finePs.executeQuery()) {
+                            if (rs.next()) {
+                                System.out.println("Fine Amount: Rs. " +
+                                rs.getBigDecimal("fine_amount"));
+                            }
+                        }
+                    }
+
+                    } else {
                         String checkSql = "SELECT is_issued FROM books WHERE book_id = ?";
 
-                    try (java.sql.PreparedStatement checkPs = con.prepareStatement(checkSql)) {
+                        try (PreparedStatement checkPs = con.prepareStatement(checkSql)) {
                             checkPs.setInt(1, returnId);
 
-                   try (java.sql.ResultSet rs = checkPs.executeQuery()) {
-                        if (rs.next()) {
-                            System.out.println("This book was not issued.");
-                      } else {
-                            System.out.println("Book not found!");
-                      }
+                            try (ResultSet rs = checkPs.executeQuery()) {
+                                if (rs.next()) {
+                                    System.out.println("This book was not issued.");
+                              } else {
+                                    System.out.println("Book not found!");
+                                }
+                            }
+                        }
                     }
-                } 
-            }
 
-                  } catch (java.sql.SQLException e) {
-                        System.out.println("Unable to return the book.");
-                        e.printStackTrace();
-                 }
+                      } catch (SQLException e) {
+                            System.out.println("Unable to return the book.");
+                            e.printStackTrace();
+                        }
 
                     break;
+
 
                 case 6:
                     System.out.println("Thank you for using the Library Management System!");
@@ -283,6 +308,14 @@ public class librarymanagement {
 
                 case 8:
                     viewOverdueBooks();
+                    break;
+
+                case 9:
+                    viewFineDetails();
+                    break;
+
+                case 10:
+                    viewAvailableBooks();
                     break;
 
 
@@ -352,6 +385,81 @@ public static void viewOverdueBooks() {
         e.printStackTrace();
     }
 }
+
+     
+    public static void viewFineDetails() {
+
+    String sql = "SELECT book_id, title, return_date, fine_amount " +
+                 "FROM books WHERE return_date IS NOT NULL";
+
+    try (
+        Connection con = DBConnection.getConnection();
+        PreparedStatement ps = con.prepareStatement(sql);
+        ResultSet rs = ps.executeQuery()
+    ) {
+
+        boolean found = false;
+
+        System.out.println("\n===== FINE DETAILS =====");
+
+        while (rs.next()) {
+            found = true;
+
+            System.out.println("Book ID: " + rs.getInt("book_id"));
+            System.out.println("Title: " + rs.getString("title"));
+            System.out.println("Return Date: " + rs.getDate("return_date"));
+            System.out.println("Fine Amount: Rs. " +
+                rs.getBigDecimal("fine_amount"));
+            System.out.println("-------------------------");
+        }
+
+        if (!found) {
+            System.out.println("No returned books found.");
+        }
+
+    } catch (SQLException e) {
+        System.out.println("Unable to retrieve fine details.");
+        e.printStackTrace();
+    }
+}
+
+      
+public static void viewAvailableBooks() {
+
+    String sql = "SELECT book_id, title, author FROM books " +
+                 "WHERE is_issued = FALSE";
+
+    try (
+        Connection con = DBConnection.getConnection();
+        PreparedStatement ps = con.prepareStatement(sql);
+        ResultSet rs = ps.executeQuery()
+    ) {
+
+        boolean found = false;
+
+        System.out.println("\n===== AVAILABLE BOOKS =====");
+
+        while (rs.next()) {
+            found = true;
+
+            System.out.println("Book ID: " + rs.getInt("book_id"));
+            System.out.println("Title: " + rs.getString("title"));
+            System.out.println("Author: " + rs.getString("author"));
+            System.out.println("Status: Available");
+            System.out.println("-------------------------");
+        }
+
+        if (!found) {
+            System.out.println("No available books found.");
+        }
+
+    } catch (SQLException e) {
+        System.out.println("Unable to retrieve available books.");
+        e.printStackTrace();
+    }
+}
+
+
 
 }
 
